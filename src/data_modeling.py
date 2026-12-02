@@ -146,6 +146,33 @@ def day_ahead_forecast(results, exog, endog, start, end, origin_hour=0):
     return pd.concat(out)
 
 
+def fit_per_quarter(name, endog, exog, order, seasonal_order, refit=False):
+    """One SARIMAX per quarter (03_modeling.ipynb, M8): the target is kept only in the hours of that quarter.
+
+    The other hours are treated as missing, so the parameters only see the quarter. Returns {quarter: fit}.
+    """
+    quarter = endog.index.quarter
+    return {q: fit_or_load(f"{name}_Q{q}", endog.where(quarter == q), exog, order, seasonal_order, refit=refit)
+            for q in (1, 2, 3, 4)}
+
+
+def day_ahead_per_quarter(fits, exog, endog, start, end, order, seasonal_order):
+    """Rolling day-ahead forecast in which every day is forecast with the model of its quarter.
+
+    At the first day of each quarter the state is rebuilt from ALL observations before it (not only the
+    quarter's), so yesterday's error is also used on the first day of a quarter.
+    """
+    days = pd.date_range(start, end, freq="D", tz=TZ)
+    key = days.year * 10 + days.quarter
+    out = []
+    for k in pd.unique(key):
+        d = days[key == k]
+        before = endog.index < d[0]
+        state = state_at_end(endog[before], exog[before], order, seasonal_order, fits[k % 10].params)
+        out.append(day_ahead_forecast(state, exog, endog, d[0].strftime("%Y-%m-%d"), d[-1].strftime("%Y-%m-%d")))
+    return pd.concat(out).sort_index()
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 3. Scores
 # ---------------------------------------------------------------------------------------------------------------

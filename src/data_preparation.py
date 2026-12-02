@@ -207,6 +207,20 @@ def exog_matrix(df, columns=None, radiation="forecast_radiation"):
     return pd.DataFrame({k: candidates[k] for k in (columns or list(INPUTS))}, index=df.index)
 
 
+def split_by_quarter(X, quarters=(1, 2, 3, 4)):
+    """Own coefficients per quarter (03_modeling.ipynb, M8): every input times an indicator of the quarter.
+
+    Each quarter in `quarters` gets its own copy of every input (suffix _Q1 ... _Q4, zero outside the quarter).
+    The other quarters share the original columns. The model stays linear in the radiation; only the coefficients
+    may differ between the parts of the year.
+    """
+    quarter = X.index.quarter
+    parts = [X.mul(quarter == q, axis=0).add_suffix(f"_Q{q}") for q in quarters]
+    if len(quarters) < 4:
+        parts.insert(0, X.mul(~quarter.isin(quarters), axis=0))
+    return pd.concat(parts, axis=1).astype(float)
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 4. The modeling dataset
 # ---------------------------------------------------------------------------------------------------------------
