@@ -118,6 +118,47 @@ def conversion_factor(df, radiation="radiation_weighted", min_radiation=50):
     return factor, by_elevation
 
 
+def pooled_conversion(t, radiation="radiation_weighted"):
+    """Capacity factor per kW/m² over a group of hours or days: sum of the capacity factor / sum of the radiation."""
+    total = t[radiation].sum()
+    return t["capacity_factor"].sum() / total * 1000 if total > 0 else np.nan
+
+
+def daily_conversion(df, radiation="radiation_weighted", min_radiation=50):
+    """One row per day: the conversion factor and what could explain it (03_modeling.ipynb, M6b).
+
+    Sums over the hours with more than `min_radiation` W/m²; `conversion` is their ratio. Added per day:
+    the mean temperature in Lucerne over the last five days (snow and frost stay on the panels), the ratio of the
+    radiation on Pilatus to the radiation in Lucerne (high on fog days) and the snow-cover flag of the EDA.
+    """
+    light = df[df[radiation] > min_radiation].dropna(subset=["capacity_factor"])
+    daily = pd.DataFrame({"capacity_factor": light["capacity_factor"].resample("D").sum(),
+                          radiation: light[radiation].resample("D").sum()})
+    daily = daily[daily[radiation] > 0]
+    daily["conversion"] = daily["capacity_factor"] / daily[radiation] * 1000
+    daily["temperature_5d"] = df["temperature_LUZ"].resample("D").mean().rolling(5, min_periods=3).mean()
+    daily["pilatus_ratio"] = df["radiation_PIL"].resample("D").sum() / df[radiation].resample("D").sum()
+    daily["snow_cover_day"] = df["is_snow_cover_day"].resample("D").max().reindex(daily.index).fillna(0).astype(bool)
+    return daily
+
+
+def boundary_jumps(daily, days=7, radiation="radiation_weighted"):
+    """Change of the conversion factor in % from the `days` days before to the `days` days after a date.
+
+    Computed at the 1st of every month and, as a control, at the 16th. A source that is scaled month by month
+    would jump at the 1st but not at the 16th.
+    """
+    rows = []
+    span, hour = pd.Timedelta(days=days), pd.Timedelta(hours=1)
+    for first in pd.date_range(daily.index.min(), daily.index.max(), freq="MS"):
+        for kind, date in (("1st of the month", first), ("16th (control)", first + pd.Timedelta(days=15))):
+            before, after = daily.loc[date - span:date - hour], daily.loc[date:date + span - hour]
+            if len(before) >= 4 and len(after) >= 4:
+                change = pooled_conversion(after, radiation) / pooled_conversion(before, radiation) - 1
+                rows.append({"date": date, "kind": kind, "month": date.month, "jump_%": change * 100})
+    return pd.DataFrame(rows)
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 3. Model inputs (exogenous variables of SARIMAX)
 # ---------------------------------------------------------------------------------------------------------------
