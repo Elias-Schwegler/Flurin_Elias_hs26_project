@@ -71,7 +71,9 @@ Canton Lucerne’s solar capacity doubled from 326 MW at the end of 2022 to 652 
 | [SFOE plant register](https://opendata.swiss/de/dataset/elektrizitatsproduktionsanlagen), with the official capacity from Energy-Charts | **Installed capacity.** Every PV plant in operation with power, start date and canton. Gives the daily capacity of Switzerland and Lucerne, scaled to the official capacity per year. Source: SFOE, opendata.swiss. EDA: [bfe_register_eda.ipynb](notebooks/bfe_register/bfe_register_eda.ipynb) |
 | [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | **Day-ahead forecast.** Archived ICON-D2 forecasts of radiation, temperature and cloud cover, made one day before, at the four Lucerne stations, 2024–2025. CC BY 4.0, "Open-Meteo.com", free for non-commercial use. EDA: [open_meteo_eda.ipynb](notebooks/open_meteo/open_meteo_eda.ipynb) |
 
-All sources are open data. The raw files are not in the repository: every notebook folder has a `download_data.py` that fetches them.
+These four sources are open data and are all the model uses. The raw files are not in the repository: every notebook folder has a `download_data.py` that fetches them.
+
+For the check of the Lucerne estimate in section 5 we additionally use the **measured PV feed-in of Canton Lucerne** (load profiles per canton, 15-minute values) of [Pronovo AG](https://pronovo.ch). These files may not be redistributed. We publish results of the comparison with the written consent of Pronovo AG; the files are not in the repository.
 
 ## Exploratory Data Analysis
 
@@ -130,7 +132,7 @@ The entire set of visualizations can be found in `figures/eda` (combined noteboo
 - Reusable, modular code is outsourced to separate `.py` files: [src/data_preparation.py](src/data_preparation.py)
 - **Rule for every input:** a value for an hour of day D only uses what is known at the end of day D-1 (forecasts made the day before, the calendar and the position of the sun, values measured on D-1 or earlier). A leakage test checks this on every run: all measured values of one day are overwritten with random numbers, and the inputs of that day must stay the same.
 - **Radiation input:** archived day-ahead forecasts only exist from 20.1.2024. For training, the measured radiation of 2019–2023 stands in for the forecast; validation and test only use real forecasts.
-- **Split by time, not at random:** training 2019–2023, validation 20.1.–31.12.2024 (to choose the model), test 2025 (used once). The final model is trained on 2019–2024.
+- **Split by time, not at random:** training 2019–2023, validation 20.1.–31.12.2024 (to choose the model), test 2025 (only scored, never used to fit or choose a model). The final model is trained on 2019–2024.
 - Nothing is filled in: hours with a missing input (120 daylight hours) are left out of the fit.
 
 ## Features
@@ -191,9 +193,8 @@ flowchart TD
     D["<b>Identification</b> on 2019–2023<br/>ADF / KPSS → no differencing · ACF / PACF → AR at lag 24<br/>03_modeling.ipynb, Part A"]
     E["<b>Selection on the validation year 2024</b><br/>inputs and error model by the day-ahead MAE, not by AIC<br/>fit_or_load() · day_ahead_forecast() · 03_modeling.ipynb, Part B"]
     F["<b>Final model</b>, fitted on 2019–2024<br/>SARIMAX(0,0,0)(1,0,0)24 · coefficients · check of the December drop · residual diagnostics · own coefficients for October–December<br/>03_modeling.ipynb, Part C"]
-    G["<b>Test year 2025</b>, used once · translation to Lucerne<br/>04_evaluation.ipynb, section 5"]
+    G["<b>Test year 2025</b>, parameters fixed · skill, error per month, fog days · translation to Lucerne<br/>04_evaluation.ipynb, section 5"]
     A --> B --> C --> D --> E --> F --> G
-    style G stroke-dasharray: 5 5
 ```
 
 
@@ -201,7 +202,7 @@ flowchart TD
 
 > ⚠️ **Deliverable - 10.12.2026:** Discuss your results in the light of the project goals.
 
-- Notebook to run the evaluation: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb)
+- Notebook to run the evaluation: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb) (about one minute; run `03_modeling.ipynb` first). Reusable code: [src/evaluation.py](src/evaluation.py)
 
 - All visualizations can be found in `figures/eval`.
 
@@ -209,11 +210,64 @@ flowchart TD
 ## Results
 *List major results. Results often come in the form of evaluation metrics.  A short introduction can be found [here](https://www.ibm.com/think/topics/model-evaluation).*
 
+**Protocol.** The model of section 4 was applied to the test year 2025. No model was fitted or chosen on this year. Every day is forecast once at midnight, from the observations up to the end of the day before and the weather forecast made the day before. The parameters stay as fitted on 2019–2024. The split of the coefficients for the fourth quarter was chosen on the validation year 2024, so the model with one set of coefficients is reported next to the final one and nothing is chosen again.
+
+| Forecast, test year 2025 | MAE hourly | MAE daily | RMSE hourly | R² | Skill against (b) |
+|---|---|---|---|---|---|
+| Position of the sun only (mean of the month and hour) | 30.8 % | 28.5 % | 60.6 % | 0.85 | |
+| Reference (a): same hour of the previous day | 27.6 % | 25.1 % | 61.3 % | 0.85 | |
+| Reference (b): radiation forecast × monthly factor | 16.3 % | 11.9 % | 33.6 % | 0.95 | 0 % |
+| SARIMAX, one set of coefficients | 14.0 % | 10.7 % | 29.1 % | 0.97 | 14.1 % |
+| **SARIMAX, own coefficients for October–December (final)** | **13.9 %** | **10.7 %** | **29.1 %** | **0.97** | **14.5 %** |
+
+*MAE and RMSE in % of the mean capacity factor. Skill = 1 − MAE(model) / MAE(reference). Target of G3: skill ≥ 10 % against (b).*
+
+- **The forecast target is reached.** The hourly MAE is 13.93 % against 16.29 % for reference (b), a skill of 14.5 %. A block bootstrap over the days of 2025 puts the skill between 10.8 % and 19.1 % (95 % interval), and 99 % of the draws reach the target of 10 %. Against the previous day (a), the error is halved.
+- **Both models reach it.** With one set of coefficients the skill is 14.1 %. Over the whole year the two cannot be told apart (difference 0.4 %, interval −0.3 % to 2.3 %).
+- **The December bias is also gone in the test year.** With one set of coefficients the forecast is 20 % too high in December 2025; with own coefficients for the fourth quarter the bias is +0.5 % (November: +11 % to +4.5 %). January and February get slightly worse in return.
+- **Better in 10 of 12 months.** The model beats reference (b) most clearly from June to September and in November (skill 17–29 %). It is worse in December and January, which hold 4.6 % of the year's energy.
+- **Winter is the weak spot, and fog is part of it.** From November to February the MAE is 25.6 %, from May to August 11.8 %. On the 40 fog days between October and February it is 32.8 % and the forecast is 23 % too high, because the weather forecast does not see the fog. Without the fog days the winter error is still 23.0 %.
+- **The training period matters.** Trained on 2024 only, the MAE is 14.96 % and the target is missed. Without the day-before inputs it is 14.00 %, and with observations only until 12:00 of the day before 13.96 %.
+- **Lucerne.** National forecast × Lucerne's installed capacity (plant register scaled to the official capacity: 609 MW to 697 MW during 2025) gives 606 GWh for 2025. Our Lucerne estimate follows the measured PV feed-in of the canton at **r = 0.985** per hour (target of G3: r ≥ 0.95). The day-ahead forecast follows it at r = 0.966 (0.945 in daylight hours only).
+
+![MAE and bias per month in the test year 2025 for reference (b), the one-set model and the final model](figures/eval/error_per_month.png)
+*Left: error per month. Right: with one set of coefficients the forecast is too high in November and December; own coefficients for the fourth quarter (shaded) remove this bias.*
+
+![Canton Lucerne in 2025: our estimate, the day-ahead forecast and the measured feed-in per month, and the daily sums of forecast and feed-in](figures/eval/lucerne_validation.png)
+*Canton Lucerne. The measured feed-in is lower by definition (it excludes the electricity used in the building), but it moves with our forecast day by day. The September values of the source are implausibly low and are excluded. Measured feed-in: Pronovo AG, pronovo.ch.*
+
+**The goals of section 1:**
+
+| Goal | Target | Result | Status |
+|---|---|---|---|
+| G1 | coverage ≥ 99 % of the hours, cleaning documented | 99.57 % | reached |
+| G2 | correlation per season, effect of fog and snow, profiles | r = 0.98 per hour; in daylight 0.91 in winter, 0.96 in summer | reached |
+| G3, forecast | skill ≥ 10 % against reference (b) in 2025 | 14.5 % (95 % interval 10.8–19.1 %) | reached |
+| G3, Lucerne | r ≥ 0.95 against the measured feed-in of the canton | 0.985 | reached for the shape, not for the level |
+
 ## Interpretation
 *Interpret results in the light of the problem statement. Could you solve the problem? An important issue in the interpretation is practical applicability. Is your solution generalizable?*
 
+**Could we solve the problem?** Yes, for the question we asked: hourly solar generation can be forecast one day ahead from open data with a classical SARIMAX model. In 2025 the error is 14.5 % smaller than with the weather forecast × a monthly factor, and half the error of "tomorrow is like today". From May to August the hourly error is 12 % of the mean output, from November to February 26 %.
+
+**Where does the skill come from?** Mostly from the weather forecast combined with the position of the sun: the regression on the inputs alone reaches a skill of 12.7 %. Yesterday's error at the same hour (Φ₁) adds 1.8 points and raises the share of bootstrap draws that reach the target from 94 % to 99 %. The training period matters too: with 2024 only, the target is missed.
+
+**Is it useful in practice?** For shifting flexible loads (heat pumps, EV charging, batteries) to the sunny hours of tomorrow, the forecast is good enough from March to October, when almost 90 % of the yearly energy is produced. In winter, and above all on fog days, a user should expect the forecast to be too high and plan with a margin. We tested a forecast made at midnight; a forecast for the electricity market would have to be made by noon of the day before, with an older weather forecast, and we did not test that.
+
+**Is it generalizable?** The method uses only open data that exist for all of Switzerland: national generation, the plant register, MeteoSwiss stations and archived weather forecasts. The translation to a canton is a multiplication with its installed capacity, so the same pipeline can be run for another canton with its own stations. The coefficients and the fog rule (Pilatus against Lucerne) must be checked again for another canton. The result rests on one test year: 2024 was harder for every model (16.1 % against 20.8 % for reference (b)).
+
 ## Limitations
 *Describe weaknesses of your approach or the underlying data.*
+
+- **One test year, without snow.** 2025 had no snow-cover day, so snow on the panels, the weakness we found in 2019–2024 (section 4), was not tested.
+- **Winter and fog.** From November to February the error is about twice the summer error. The model cannot know at midnight whether tomorrow's fog will lift, and fog explains only part of the winter error.
+- **The target is national, the weather comes from Canton Lucerne.** No hourly production is measured for the canton, so a model for Lucerne alone cannot be trained.
+- **Lucerne is validated in shape, not in level.** The measured feed-in excludes the electricity used in the buildings and the plants not registered with Pronovo (it is 65 % of our estimate), and one month of it is unusable. The 606 GWh remain an estimate. A correlation of 0.95 is also not a hard test: reference (b) × capacity reaches 0.964.
+- **The target itself is an estimate.** Energy-Charts extrapolates the national generation from reference plants and scales it to the official totals.
+- **Training on measured radiation.** Archived forecasts only exist from 2024, so the measured radiation of 2019–2023 stands in for the forecast in training.
+- **The split for the fourth quarter was chosen on one year.** It removes the December bias in the test year, but its gain over the whole year cannot be told from zero.
+- **The test year was scored twice.** No model was ever fitted on 2025. But the model with one set of coefficients was scored on 2025 once in November, before the split for the fourth quarter was added. The split was chosen with 2019–2024 only, and both models reach the target, so the result does not depend on this.
+- **Point forecasts only.** The spread of the errors changes with the season, so the model's own prediction intervals are not reliable.
 
 ---
 
