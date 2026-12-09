@@ -226,7 +226,7 @@ flowchart TD
 - **Both models reach it.** With one set of coefficients the skill is 14.1 %. Over the whole year the two cannot be told apart (difference 0.4 %, interval −0.3 % to 2.3 %).
 - **The December bias is also gone in the test year.** With one set of coefficients the forecast is 20 % too high in December 2025; with own coefficients for the fourth quarter the bias is +0.5 % (November: +11 % to +4.5 %). January and February get slightly worse in return.
 - **Better in 10 of 12 months.** The model beats reference (b) most clearly from June to September and in November (skill 17–29 %). It is worse in December and January, which hold 4.6 % of the year's energy.
-- **Winter is the weak spot, and fog is part of it.** From November to February the MAE is 25.6 %, from May to August 11.8 %. On the 40 fog days between October and February it is 32.8 % and the forecast is 23 % too high, because the weather forecast does not see the fog. Without the fog days the winter error is still 23.0 %.
+- **Winter is the weak spot, and fog is part of it.** From November to February the MAE is 25.6 %, from May to August 11.8 %. On the 40 fog days between October and February it is 32.8 % and the forecast is 23 % too high, because the weather forecast does not see the fog. Without the fog days the winter error is still 23.0 %. On the 32 days with snow on the ground at Luzern or Schüpfheim the forecast is 9 % too high.
 - **The training period matters.** Trained on 2024 only, the MAE is 14.96 % and the target is missed. Without the day-before inputs it is 14.00 %, and with observations only until 12:00 of the day before 13.96 %.
 - **Lucerne.** National forecast × Lucerne's installed capacity (plant register scaled to the official capacity: 609 MW to 697 MW during 2025) gives 606 GWh for 2025. Our Lucerne estimate follows the measured PV feed-in of the canton at **r = 0.985** per hour (target of G3: r ≥ 0.95). The day-ahead forecast follows it at r = 0.966 (0.945 in daylight hours only).
 
@@ -234,7 +234,7 @@ flowchart TD
 *Left: error per month. Right: with one set of coefficients the forecast is too high in November and December; own coefficients for the fourth quarter (shaded) remove this bias.*
 
 ![Canton Lucerne in 2025: our estimate, the day-ahead forecast and the measured feed-in per month, and the daily sums of forecast and feed-in](figures/eval/lucerne_validation.png)
-*Canton Lucerne. The measured feed-in is lower by definition (it excludes the electricity used in the building), but it moves with our forecast day by day. The September values of the source are implausibly low and are excluded. Measured feed-in: Pronovo AG, pronovo.ch.*
+*Canton Lucerne. The measured feed-in is lower by definition (it excludes the electricity used in the building), but it moves with our forecast day by day. In September the source covers only 768 of about 11,100 plants, so this month is excluded. Measured feed-in: Pronovo AG, pronovo.ch.*
 
 **The goals of section 1:**
 
@@ -259,10 +259,10 @@ flowchart TD
 ## Limitations
 *Describe weaknesses of your approach or the underlying data.*
 
-- **One test year, without snow.** 2025 had no snow-cover day, so snow on the panels, the weakness we found in 2019–2024 (section 4), was not tested.
+- **One test year, without a heavy snow event.** In 2025 there was snow on the ground on 32 days at Luzern or Schüpfheim, and with at least 5 cm of snow the forecast is 28 % too high. But there was no day on which the national output collapsed under snow, as on 25 days in 2019–2024 (section 4), so this case was not tested.
 - **Winter and fog.** From November to February the error is about twice the summer error. The model cannot know at midnight whether tomorrow's fog will lift, and fog explains only part of the winter error.
 - **The target is national, the weather comes from Canton Lucerne.** No hourly production is measured for the canton, so a model for Lucerne alone cannot be trained.
-- **Lucerne is validated in shape, not in level.** The measured feed-in excludes the electricity used in the buildings and the plants not registered with Pronovo (it is 65 % of our estimate), and one month of it is unusable. The 606 GWh remain an estimate. A correlation of 0.95 is also not a hard test: reference (b) × capacity reaches 0.964.
+- **Lucerne is validated in shape, not in level.** The measured feed-in excludes the electricity used in the buildings and the plants not registered with Pronovo (it is 65 % of our estimate), and in September it covers only a fraction of the plants. The 606 GWh remain an estimate. A correlation of 0.95 is also not a hard test: reference (b) × capacity reaches 0.964.
 - **The target itself is an estimate.** Energy-Charts extrapolates the national generation from reference plants and scales it to the official totals.
 - **Training on measured radiation.** Archived forecasts only exist from 2024, so the measured radiation of 2019–2023 stands in for the forecast in training.
 - **The split for the fourth quarter was chosen on one year.** It removes the December bias in the test year, but its gain over the whole year cannot be told from zero.

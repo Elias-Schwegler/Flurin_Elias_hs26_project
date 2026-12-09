@@ -31,6 +31,16 @@ def day_types(data, year):
     return kind
 
 
+def snow_on_the_ground(data, year, min_cm=1):
+    """True for every day of `year` with at least `min_cm` of snow at Luzern or Schüpfheim (measured from 2023).
+
+    This is snow on the ground at two stations of the canton. It is not the same as a snow-cover day of the EDA,
+    which is a day on which the national output fell below 35 % of what the sunlight explains.
+    """
+    depth = data.loc[str(year), ["snow_depth_LUZ", "snow_depth_SPF"]].resample("D").max()
+    return (depth >= min_cm).any(axis=1)
+
+
 def scores_by_group(predictions, truth, groups):
     """MAE and bias in % of the mean for every prediction, per group of hours (dict name -> boolean mask)."""
     rows = {}
@@ -65,6 +75,19 @@ def load_feed_in(folder=FEED_IN, canton="LU"):
     quarter_hours = pd.concat(parts).sort_index()
     quarter_hours = quarter_hours[~quarter_hours.index.duplicated()]
     return (quarter_hours.resample("h").sum(min_count=4) / 1000).tz_convert(TZ).rename("feed_in_MW")
+
+
+def feed_in_coverage(folder=FEED_IN, canton="LU"):
+    """Number of plants and their capacity in MVA behind the feed-in, as the source states it at the end of each month."""
+    files = sorted(folder.glob(f"*_CH_PV_{canton}_Quartal_def.csv")) if folder.exists() else []
+    rows = []
+    for f in files:
+        t = pd.read_csv(f, sep=";", skiprows=1, encoding="latin-1").iloc[:, :6]
+        t.columns = ["utc", "local", "draw_kWh", "feed_in_kWh", "capacity_kVA", "plants"]
+        t = t.dropna(subset=["plants"])
+        month = (pd.to_datetime(t["utc"], format="%d.%m.%Y %H:%M", utc=True) - pd.Timedelta(minutes=15)).dt.tz_convert(TZ).dt.strftime("%Y-%m")
+        rows.append(pd.DataFrame({"plants": t["plants"].astype(int).values, "capacity, MVA": (t["capacity_kVA"] / 1000).values}, index=month.values))
+    return pd.concat(rows).rename_axis("month") if rows else None
 
 
 def implausible_months(feed_in, estimate, threshold=0.3):
