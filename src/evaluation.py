@@ -1,4 +1,4 @@
-"""Evaluation for "Untapped Sun": the test year 2025 and the check for Canton Lucerne (G3).
+"""Evaluation for "Untapped Sun": the test year 2025, training windows and the check for Canton Lucerne (G3).
 
 Used by notebooks/04_evaluation.ipynb. The models and scores come from src/data_modeling.py.
 """
@@ -7,6 +7,13 @@ import pandas as pd
 from src.data_preparation import ROOT, TZ
 
 FEED_IN = ROOT / "data" / "external" / "pronovo"   # not in the repository, see load_feed_in()
+
+
+def training_window(last_year, years):
+    """The last `years` years (1.5 = 18 months) up to 31.12. of `last_year`, as a slice for .loc."""
+    end = pd.Timestamp(f"{last_year + 1}-01-01", tz=TZ)
+    start = end - pd.DateOffset(months=int(round(12 * years)))
+    return slice(start, end - pd.Timedelta(hours=1))
 
 
 def monthly_errors(prediction, truth):

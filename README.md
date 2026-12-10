@@ -202,7 +202,7 @@ flowchart TD
 
 > ⚠️ **Deliverable - 10.12.2026:** Discuss your results in the light of the project goals.
 
-- Notebook to run the evaluation: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb) (about one minute; run `03_modeling.ipynb` first). Reusable code: [src/evaluation.py](src/evaluation.py)
+- Notebook to run the evaluation: [04_evaluation.ipynb](notebooks/04_evaluation.ipynb) (about two minutes, six the first time; run `03_modeling.ipynb` first). Reusable code: [src/evaluation.py](src/evaluation.py)
 
 - All visualizations can be found in `figures/eval`.
 
@@ -227,11 +227,16 @@ flowchart TD
 - **The December bias is also gone in the test year.** With one set of coefficients the forecast is 20 % too high in December 2025; with own coefficients for the fourth quarter the bias is +0.5 % (November: +11 % to +4.5 %). January and February get slightly worse in return.
 - **Better in 10 of 12 months.** The model beats reference (b) most clearly from June to September and in November (skill 17–29 %). It is worse in December and January, which hold 4.6 % of the year's energy.
 - **Winter is the weak spot, and fog is part of it.** From November to February the MAE is 25.6 %, from May to August 11.8 %. On the 40 fog days between October and February it is 32.8 % and the forecast is 23 % too high, because the weather forecast does not see the fog. Without the fog days the winter error is still 23.0 %. On the 32 days with snow on the ground at Luzern or Schüpfheim the forecast is 9 % too high.
-- **The training period matters.** Trained on 2024 only, the MAE is 14.96 % and the target is missed. Without the day-before inputs it is 14.00 %, and with observations only until 12:00 of the day before 13.96 %.
+- **What the 10 % target means.** The target was set with the goals, against a reference that already uses the same weather forecast. Over the bootstrap draws the skill varies by 2.1 percentage points (standard deviation), so a model without skill would not reach 10 % through the choice of days. Between years the skill moves more: 21 % in the validation year 2024, 14.5 % in 2025. With a perfect radiation forecast (tomorrow's measured radiation at the Lucerne stations) the same model would reach a skill of 35 %: the target asks for a bit less than a third of this upper bound, and the model reaches 41 % of it. Scaled to Lucerne's installed capacity, the mean hourly error corresponds to 9.4 MW instead of 11.0 MW, at an estimated mean output of 67 MW.
+- **Training window.** Trained on the last 2, 2.5, 3, 4, 5 or 6 years, the model has an MAE of 13.9–14.1 % in the test year and reaches the target every time. With one year the result depends on the year: trained on 2021, 2022 or 2023 alone the model reaches the target, on 2019, 2020 or 2024 alone it does not. The final model keeps all six years, and nothing was chosen on the test year.
+- **Other design choices.** Without the day-before inputs the MAE is 14.00 %, and with observations only until 12:00 of the day before 13.96 %.
 - **Lucerne.** National forecast × Lucerne's installed capacity (plant register scaled to the official capacity: 609 MW to 697 MW during 2025) gives 606 GWh for 2025. Our Lucerne estimate follows the measured PV feed-in of the canton at **r = 0.985** per hour (target of G3: r ≥ 0.95). The day-ahead forecast follows it at r = 0.966 (0.945 in daylight hours only).
 
 ![MAE and bias per month in the test year 2025 for reference (b), the one-set model and the final model](figures/eval/error_per_month.png)
 *Left: error per month. Right: with one set of coefficients the forecast is too high in November and December; own coefficients for the fourth quarter (shaded) remove this bias.*
+
+![Hourly MAE against the length of the training window, for the validation year 2024 and the test year 2025](figures/eval/training_window.png)
+*Error against the length of the training window, which always ends right before the scored year. Only the validation year could be used to choose a window; the test year is shown for every window and nothing is chosen on it. Note the different scales of the two panels.*
 
 ![Canton Lucerne in 2025: our estimate, the day-ahead forecast and the measured feed-in per month, and the daily sums of forecast and feed-in](figures/eval/lucerne_validation.png)
 *Canton Lucerne. The measured feed-in is lower by definition (it excludes the electricity used in the building), but it moves with our forecast day by day. In September the source covers only 768 of about 11,100 plants, so this month is excluded. Measured feed-in: Pronovo AG, pronovo.ch.*
@@ -250,7 +255,7 @@ flowchart TD
 
 **Could we solve the problem?** Yes, for the question we asked: hourly solar generation can be forecast one day ahead from open data with a classical SARIMAX model. In 2025 the error is 14.5 % smaller than with the weather forecast × a monthly factor, and half the error of "tomorrow is like today". From May to August the hourly error is 12 % of the mean output, from November to February 26 %.
 
-**Where does the skill come from?** Mostly from the weather forecast combined with the position of the sun: the regression on the inputs alone reaches a skill of 12.7 %. Yesterday's error at the same hour (Φ₁) adds 1.8 points and raises the share of bootstrap draws that reach the target from 94 % to 99 %. The training period matters too: with 2024 only, the target is missed.
+**Where does the skill come from?** Mostly from the weather forecast combined with the position of the sun: the regression on the inputs alone reaches a skill of 12.7 %. Yesterday's error at the same hour (Φ₁) adds 1.8 points and raises the share of bootstrap draws that reach the target from 94 % to 99 %. The length of the training period matters little: every window of two or more years reaches the target. A single training year reaches it for 2021, 2022 and 2023, but not for 2019, 2020 and 2024.
 
 **Is it useful in practice?** For shifting flexible loads (heat pumps, EV charging, batteries) to the sunny hours of tomorrow, the forecast is good enough from March to October, when almost 90 % of the yearly energy is produced. In winter, and above all on fog days, a user should expect the forecast to be too high and plan with a margin. We tested a forecast made at midnight; a forecast for the electricity market would have to be made by noon of the day before, with an older weather forecast, and we did not test that.
 
@@ -264,9 +269,10 @@ flowchart TD
 - **The target is national, the weather comes from Canton Lucerne.** No hourly production is measured for the canton, so a model for Lucerne alone cannot be trained.
 - **Lucerne is validated in shape, not in level.** The measured feed-in excludes the electricity used in the buildings and the plants not registered with Pronovo (it is 65 % of our estimate), and in September it covers only a fraction of the plants. The 606 GWh remain an estimate. A correlation of 0.95 is also not a hard test: reference (b) × capacity reaches 0.964.
 - **The target itself is an estimate.** Energy-Charts extrapolates the national generation from reference plants and scales it to the official totals.
-- **Training on measured radiation.** Archived forecasts only exist from 2024, so the measured radiation of 2019–2023 stands in for the forecast in training.
+- **Training on measured radiation.** Archived forecasts only exist from 2024, so the measured radiation of 2019–2023 stands in for the forecast in training. Trained on 2024 alone the model misses the target, with the forecast or with measured radiation as the input.
+- **The training window was studied after the test year had been scored.** The final model was not changed by it. For the final model the validation year has its lowest error with the last two years instead of all (the model was also selected with fits on these two years); in the test year this window would give 14.07 % instead of 13.93 %, and the target is reached either way.
 - **The split for the fourth quarter was chosen on one year.** It removes the December bias in the test year, but its gain over the whole year cannot be told from zero.
-- **The test year was scored twice.** No model was ever fitted on 2025. But the model with one set of coefficients was scored on 2025 once in November, before the split for the fourth quarter was added. The split was chosen with 2019–2024 only, and both models reach the target, so the result does not depend on this.
+- **The test year was looked at more than once.** No model was ever fitted on 2025. But the model with one set of coefficients was scored on 2025 once in November, before the split for the fourth quarter was added. The split was chosen with 2019–2024 only, and both models reach the target, so the result does not depend on this. The checks on design choices and training windows score further variants on 2025, without changing the final model.
 - **Point forecasts only.** The spread of the errors changes with the season, so the model's own prediction intervals are not reliable.
 
 ---
